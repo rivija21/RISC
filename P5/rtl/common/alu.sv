@@ -1,37 +1,27 @@
-// =============================================================================
-// alu.sv  -  32-bit Arithmetic Logic Unit                  (lectures s3, s4)
-// -----------------------------------------------------------------------------
-// ADD, SUB, SLT and SLTU all use ONE adder:
-//   SUB  : a - b = a + ~b + 1     (two's complement, s4)
-//   SLTU : a < b (unsigned)  <=>  the subtraction produces NO carry out
-//   SLT  : a < b (signed)    <=>  sign(a-b) XOR overflow
-//          overflow of a-b happens when a and b have different signs and the
-//          result's sign differs from a's sign (s4 "overflow rule").
-// Flags (s4 slide "ALU"): zero, negative, overflow are also produced.  The
-// RISC-V ISA has no flag register, so the cores do not use them, but they
-// are here to match the ALU symbol in the notes.
-// =============================================================================
+// 32-bit RV32I ALU. Shares a single adder for ADD, SUB, SLT, and SLTU.
+// Status flags (zero, negative, overflow) are exposed for visibility/testing
+// even though RISC-V doesn't architecturally keep a flags register.
 module alu
   import rv_pkg::*;
 #(
-  parameter bit USE_CLA = 1'b1        // 1: s4 CLA adder, 0: Quartus "+" operator
+  parameter bit USE_CLA = 1'b1        // 1: explicit CLA, 0: let synthesis infer carry chain
 )(
   input  logic [31:0] a,
   input  logic [31:0] b,
   input  alu_op_e     op,
   output logic [31:0] y,
-  output logic        zero,           // y == 0
-  output logic        negative,       // y[31]
-  output logic        overflow        // signed overflow of the add/sub
+  output logic        zero,
+  output logic        negative,
+  output logic        overflow
 );
 
-  // ---- shared adder / subtractor -------------------------------------------
-  logic        is_sub;                // subtract for SUB, SLT, SLTU
+  // Subtraction computes a + ~b + 1; SLT/SLTU reuse the same subtraction result.
+  logic        is_sub;
   logic [31:0] b_in, sum;
   logic        cout;
 
   assign is_sub = (op == ALU_SUB) || (op == ALU_SLT) || (op == ALU_SLTU);
-  assign b_in   = is_sub ? ~b : b;    // invert B, and carry-in = 1 below
+  assign b_in   = is_sub ? ~b : b;
 
   generate
     if (USE_CLA) begin : g_cla
@@ -41,15 +31,14 @@ module alu
     end
   endgenerate
 
-  // Signed overflow: operands (as seen by the adder) have the same sign
-  // but the sum has a different sign.
+  // Overflow occurs when both adder inputs share a sign bit that differs from the sum's sign.
   assign overflow = (a[31] == b_in[31]) && (sum[31] != a[31]);
 
+  // For a - b: signed a < b iff sign(sum) ^ overflow; unsigned a < b iff borrow (~cout).
   logic lt_signed, lt_unsigned;
   assign lt_signed   = sum[31] ^ overflow;
   assign lt_unsigned = ~cout;
 
-  // ---- result multiplexer ---------------------------------------------------
   always_comb begin
     case (op)
       ALU_ADD, ALU_SUB: y = sum;
@@ -58,7 +47,7 @@ module alu
       ALU_XOR:          y = a ^ b;
       ALU_OR:           y = a | b;
       ALU_AND:          y = a & b;
-      ALU_SLL:          y = a << b[4:0];                    // only 5 bits used
+      ALU_SLL:          y = a << b[4:0];                    // RV32 shifts only use low 5 bits
       ALU_SRL:          y = a >> b[4:0];
       ALU_SRA:          y = $unsigned($signed(a) >>> b[4:0]);
       default:          y = sum;
@@ -71,27 +60,20 @@ module alu
 endmodule
 
 
-// =============================================================================
-// regfile  -  32 x 32-bit register file, 2 read ports, 1 write port  (s2, s3)
-// -----------------------------------------------------------------------------
-// * x0 always reads as zero; writes to x0 are ignored.
-// * Reads are combinational (level), the write happens on the rising clock
-//   edge (edge triggered) - the same timing convention as s3 slide 32.
-// * BYPASS=1 makes a read return the value being written in the same cycle.
-//   The pipeline needs this: WB writes in the same cycle ID reads (in the
-//   textbook this is "write in the first half, read in the second half").
-// =============================================================================
+// 32x32 register file with 2 combinational read ports and 1 synchronous write port.
+// x0 is hardwired to 0. Set BYPASS=1 in the pipelined core so a same-cycle WB write
+// forwards directly to an ID read without an extra stall.
 module regfile #(
   parameter bit BYPASS = 1'b0
 )(
   input  logic        clk,
-  input  logic [4:0]  ra1, ra2,       // read addresses (rs1, rs2)
-  output logic [31:0] rd1, rd2,       // read data
-  input  logic        we,             // write enable
-  input  logic [4:0]  wa,             // write address (rd)
-  input  logic [31:0] wd              // write data
+  input  logic [4:0]  ra1, ra2,
+  output logic [31:0] rd1, rd2,
+  input  logic        we,
+  input  logic [4:0]  wa,
+  input  logic [31:0] wd
 );
-  logic [31:0] regs [1:31];           // x1..x31; x0 is not stored
+  logic [31:0] regs [1:31];           // x0 is omitted since it always reads 0
 
   always_ff @(posedge clk)
     if (we && wa != 5'd0) regs[wa] <= wd;
@@ -107,14 +89,8 @@ module regfile #(
 endmodule
 
 
-// =============================================================================
-// imm_gen  -  immediate generator                             (s2 slide 53)
-// -----------------------------------------------------------------------------
-// The immediate bits are scattered in the instruction so that the sign bit is
-// ALWAYS instr[31] and most bits stay in the same place across formats.
-// Hardware then only "re-routes wires" (s3 slide 62); instr[31] is replicated
-// for sign extension.
-// =============================================================================
+// Sign-extending immediate extractor for all five RV32 immediate formats.
+// instr[31] is always the sign bit; B and J immediates have an implicit 0 in bit 0.
 module imm_gen
   import rv_pkg::*;
 (
@@ -135,9 +111,7 @@ module imm_gen
 endmodule
 
 
-// =============================================================================
-// branch_unit  -  evaluates the branch condition from funct3       (s2, s3)
-// =============================================================================
+// Evaluates conditional branch comparisons directly from funct3.
 module branch_unit (
   input  logic [2:0]  funct3,
   input  logic [31:0] a,              // rs1

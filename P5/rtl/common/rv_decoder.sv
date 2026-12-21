@@ -1,20 +1,10 @@
-// =============================================================================
-// rv_decoder.sv  -  instruction word  ->  instruction ID      (s2, s3 slide 71)
-// -----------------------------------------------------------------------------
-// This is the "Address Decoder" box of s3 slide 71 (microprogrammed control
-// for the single-cycle RISC-V).  It recognises which instruction the 32-bit
-// word is and outputs a small number (instr_id_e).  That number is then used
-//   * as the ROM address of the control store      (control_rom.sv)
-//   * as the input of the dispatch table            (core_mc, "goto MBR")
-//
-// It also performs the full legality check.  Anything that is not a legal
-// RV32I (+ RV32M if HAS_M) encoding becomes I_ILLEGAL, which later raises an
-// "illegal instruction" exception (cause 2).
-// =============================================================================
+// Instruction classifier: maps a 32-bit RV32I(M) word to a compact instr_id_e.
+// Used to index control_rom and the multi-cycle core's dispatch table. Any
+// unsupported or malformed encoding resolves to I_ILLEGAL.
 module rv_decoder
   import rv_pkg::*;
 #(
-  parameter bit HAS_M = 1'b1           // accept the RV32M instructions?
+  parameter bit HAS_M = 1'b1           // enable RV32M multiply/divide decoding
 )(
   input  logic [31:0] instr,
   output instr_id_e   id
@@ -28,12 +18,12 @@ module rv_decoder
   assign f7  = instr[31:25];
 
   always_comb begin
-    id = I_ILLEGAL;                    // default: not recognised
+    id = I_ILLEGAL;
     case (opc)
       OPC_LUI:   id = I_LUI;
       OPC_AUIPC: id = I_AUIPC;
       OPC_JAL:   id = I_JAL;
-      OPC_JALR:  if (f3 == 3'b000) id = I_JALR;
+      OPC_JALR:  if (f3 == 3'b000) id = I_JALR;  // JALR requires funct3 == 0
 
       OPC_BRANCH:
         case (f3)
@@ -60,7 +50,7 @@ module rv_decoder
         case (f3)
           3'b000: id = I_ADDI;  3'b010: id = I_SLTI;  3'b011: id = I_SLTIU;
           3'b100: id = I_XORI;  3'b110: id = I_ORI;   3'b111: id = I_ANDI;
-          // shifts by an immediate: shamt = instr[24:20], funct7 must match
+          // Shift-immediate instructions carry shamt in [24:20] and fix the upper 7 bits
           3'b001: if (f7 == 7'b0000000) id = I_SLLI;
           3'b101: if (f7 == 7'b0000000) id = I_SRLI;
                   else if (f7 == 7'b0100000) id = I_SRAI;
@@ -78,7 +68,7 @@ module rv_decoder
           if (f3 == 3'b000) id = I_SUB;
           else if (f3 == 3'b101) id = I_SRA;
         end
-        else if (f7 == 7'b0000001 && HAS_M)          // RV32M
+        else if (f7 == 7'b0000001 && HAS_M)          // RV32M extension
           case (f3)
             3'b000: id = I_MUL;  3'b001: id = I_MULH;
             3'b010: id = I_MULHSU; 3'b011: id = I_MULHU;
@@ -92,7 +82,7 @@ module rv_decoder
 
       OPC_SYSTEM:
         case (f3)
-          3'b000:                                      // exact encodings only
+          3'b000:                                    // privileged/trap ops match exact 32-bit word
             if      (instr == 32'h0000_0073) id = I_ECALL;
             else if (instr == 32'h0010_0073) id = I_EBREAK;
             else if (instr == 32'h3020_0073) id = I_MRET;
@@ -105,7 +95,7 @@ module rv_decoder
       default: id = I_ILLEGAL;
     endcase
 
-    // Base ISA: the two lowest opcode bits must be 11 (s3 slide 51)
+    // All standard 32-bit RV32 encodings must end in 2'b11
     if (instr[1:0] != 2'b11) id = I_ILLEGAL;
   end
 

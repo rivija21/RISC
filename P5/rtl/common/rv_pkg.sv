@@ -1,19 +1,7 @@
-// =============================================================================
-// rv_pkg.sv  -  Shared definitions for every core in this project
-// -----------------------------------------------------------------------------
-// Lecture links
-//   s2 ISA ............ opcode map, instruction formats, CSR addresses
-//   s3 Microarch ...... the "control word" (ctrl_t) that drives the datapath
-//   s5 Memory ......... byte addressing, alignment, little-endian byte lanes
-//
-// Everything here is either a constant, a type, or a pure function
-// (combinational logic).  No registers live in a package.
-// =============================================================================
+// Shared RV32I/M definitions: opcodes, control word, CSR map, MMIO map, and LSU helpers.
 package rv_pkg;
 
-  // ---------------------------------------------------------------------------
-  // 1. Major opcodes (instr[6:0]).  RV32I base: instr[1:0] is always 2'b11.
-  // ---------------------------------------------------------------------------
+  // Major opcodes (instr[6:0]); all standard 32-bit RV32 encodings have instr[1:0] == 2'b11.
   localparam logic [6:0] OPC_LOAD     = 7'b0000011;
   localparam logic [6:0] OPC_MISC_MEM = 7'b0001111;  // FENCE, FENCE.I
   localparam logic [6:0] OPC_OP_IMM   = 7'b0010011;  // ADDI, SLTI, ...
@@ -26,9 +14,7 @@ package rv_pkg;
   localparam logic [6:0] OPC_JAL      = 7'b1101111;
   localparam logic [6:0] OPC_SYSTEM   = 7'b1110011;  // ECALL, EBREAK, CSR*, MRET
 
-  // ---------------------------------------------------------------------------
-  // 2. ALU operations.  4 bits are enough for the 10 RV32I operations.
-  // ---------------------------------------------------------------------------
+  // ALU operations (covers all 10 base RV32I arithmetic/logic ops)
   typedef enum logic [3:0] {
     ALU_ADD  = 4'd0,
     ALU_SUB  = 4'd1,
@@ -36,77 +22,68 @@ package rv_pkg;
     ALU_SLT  = 4'd3,   // set if less than (signed)
     ALU_SLTU = 4'd4,   // set if less than (unsigned)
     ALU_XOR  = 4'd5,
-    ALU_SRL  = 4'd6,   // shift right logical   (fills with 0)
-    ALU_SRA  = 4'd7,   // shift right arithmetic (fills with sign bit)
+    ALU_SRL  = 4'd6,   // shift right logical (zero-fill)
+    ALU_SRA  = 4'd7,   // shift right arithmetic (sign-fill)
     ALU_OR   = 4'd8,
     ALU_AND  = 4'd9
   } alu_op_e;
 
-  // Which immediate format to build (see imm_gen.sv and s2 "Immediate encoding")
+  // Immediate format selector for imm_gen
   typedef enum logic [2:0] {
-    IMM_I = 3'd0,      // 12-bit signed      : loads, OP-IMM, JALR
-    IMM_S = 3'd1,      // 12-bit signed      : stores
-    IMM_B = 3'd2,      // 13-bit signed, even: branches
-    IMM_U = 3'd3,      // upper 20 bits      : LUI, AUIPC
-    IMM_J = 3'd4       // 21-bit signed, even: JAL
+    IMM_I = 3'd0,      // 12-bit signed: loads, OP-IMM, JALR
+    IMM_S = 3'd1,      // 12-bit signed: stores
+    IMM_B = 3'd2,      // 13-bit signed, LSB=0: branches
+    IMM_U = 3'd3,      // upper 20 bits << 12: LUI, AUIPC
+    IMM_J = 3'd4       // 21-bit signed, LSB=0: JAL
   } imm_e;
 
-  // ALU operand A source
+  // ALU operand A mux select
   typedef enum logic [1:0] {
     A_RS1  = 2'd0,
     A_PC   = 2'd1,
     A_ZERO = 2'd2
   } asel_e;
 
-  // ALU operand B source
+  // ALU operand B mux select
   typedef enum logic [0:0] {
     B_RS2 = 1'b0,
     B_IMM = 1'b1
   } bsel_e;
 
-  // Register-file write-back source
+  // Register-file write-back mux select
   typedef enum logic [2:0] {
-    WB_ALU = 3'd0,     // ALU result
-    WB_MEM = 3'd1,     // load data (after sign/zero extension)
-    WB_PC4 = 3'd2,     // return address for JAL/JALR
-    WB_CSR = 3'd3,     // old value of a CSR (CSRRW/S/C)
-    WB_MD  = 3'd4      // multiplier / divider result (RV32M)
+    WB_ALU = 3'd0,     // ALU output
+    WB_MEM = 3'd1,     // sign/zero-extended load data
+    WB_PC4 = 3'd2,     // return address (PC + 4) for JAL/JALR
+    WB_CSR = 3'd3,     // previous CSR value
+    WB_MD  = 3'd4      // RV32M mul/div result
   } wb_e;
 
-  // ---------------------------------------------------------------------------
-  // 3. The CONTROL WORD.
-  //    One control word = the set of control signals needed to execute one
-  //    instruction in the single-cycle and pipelined datapaths (s3, slide 66).
-  //    The hardwired unit computes it with logic; the ROM unit looks it up.
-  //    Field order below is the bit order of the word (MSB first).
-  // ---------------------------------------------------------------------------
+  // Decoded control word driving the single-cycle and pipelined datapaths.
+  // Both control_hardwired and control_rom emit this exact packed layout.
   typedef struct packed {
-    logic    illegal;    // instruction is not a legal RV32I(M) encoding
-    logic    reg_write;  // write rd at the end of the instruction
-    asel_e   a_sel;      // ALU input A mux
-    bsel_e   b_sel;      // ALU input B mux
-    alu_op_e alu_op;     // ALU function
+    logic    illegal;    // unrecognized or unsupported encoding
+    logic    reg_write;  // enable rd write-back
+    asel_e   a_sel;      // ALU input A source
+    bsel_e   b_sel;      // ALU input B source
+    alu_op_e alu_op;     // ALU operation
     imm_e    imm_type;   // immediate format
-    logic    mem_read;   // load
-    logic    mem_write;  // store
-    wb_e     wb_sel;     // write-back mux
-    logic    branch;     // conditional branch (BEQ..BGEU)
-    logic    jal;        // JAL
-    logic    jalr;       // JALR
-    logic    csr;        // CSRRW/S/C(I)
+    logic    mem_read;   // data memory load
+    logic    mem_write;  // data memory store
+    wb_e     wb_sel;     // write-back data source
+    logic    branch;     // conditional branch
+    logic    jal;        // jump and link
+    logic    jalr;       // jump and link register
+    logic    csr;        // CSR read/modify/write
     logic    ecall;
     logic    ebreak;
     logic    mret;
-    logic    muldiv;     // RV32M instruction
+    logic    muldiv;     // RV32M multiply/divide op
   } ctrl_t;
 
   localparam int CTRL_W = $bits(ctrl_t);
 
-  // ---------------------------------------------------------------------------
-  // 4. Instruction identifiers.  Used by the ROM (microprogrammed) control
-  //    unit as the "address" of the control store row, and by the multi-cycle
-  //    core's dispatch table.  6 bits -> up to 64 instructions.
-  // ---------------------------------------------------------------------------
+  // Compact instruction ID used to index control_rom and the multi-cycle dispatch table.
   typedef enum logic [5:0] {
     I_ILLEGAL = 6'd0,
     I_LUI, I_AUIPC, I_JAL, I_JALR,
@@ -120,9 +97,7 @@ package rv_pkg;
     I_MUL, I_MULH, I_MULHSU, I_MULHU, I_DIV, I_DIVU, I_REM, I_REMU
   } instr_id_e;
 
-  // ---------------------------------------------------------------------------
-  // 5. CSR addresses (s2 slide 52: "System instructions and CSR")
-  // ---------------------------------------------------------------------------
+  // Machine-mode and read-only counter CSR addresses
   localparam logic [11:0] CSR_MSTATUS   = 12'h300;
   localparam logic [11:0] CSR_MISA      = 12'h301;
   localparam logic [11:0] CSR_MIE       = 12'h304;
@@ -137,7 +112,7 @@ package rv_pkg;
   localparam logic [11:0] CSR_MINSTRET  = 12'hB02;
   localparam logic [11:0] CSR_MCYCLEH   = 12'hB80;
   localparam logic [11:0] CSR_MINSTRETH = 12'hB82;
-  localparam logic [11:0] CSR_CYCLE     = 12'hC00;   // read-only user copies
+  localparam logic [11:0] CSR_CYCLE     = 12'hC00;   // user-visible read-only mirrors
   localparam logic [11:0] CSR_TIME      = 12'hC01;
   localparam logic [11:0] CSR_INSTRET   = 12'hC02;
   localparam logic [11:0] CSR_CYCLEH    = 12'hC80;
@@ -148,7 +123,7 @@ package rv_pkg;
   localparam logic [11:0] CSR_MIMPID    = 12'hF13;
   localparam logic [11:0] CSR_MHARTID   = 12'hF14;
 
-  // Exception cause codes written to mcause (interrupts also set bit 31)
+  // Trap cause codes for mcause (interrupts have bit 31 set)
   localparam logic [31:0] CAUSE_INSTR_MISALIGNED = 32'd0;
   localparam logic [31:0] CAUSE_ILLEGAL_INSTR    = 32'd2;
   localparam logic [31:0] CAUSE_BREAKPOINT       = 32'd3;
@@ -158,16 +133,13 @@ package rv_pkg;
   localparam logic [31:0] CAUSE_IRQ_M_TIMER      = 32'h8000_0007;
   localparam logic [31:0] CAUSE_IRQ_M_EXT        = 32'h8000_000B;
 
-  // ---------------------------------------------------------------------------
-  // 6. Memory map (identical for all three SoCs)
-  // ---------------------------------------------------------------------------
-  //   0x0000_0000 .. RAM_BYTES-1  : RAM (code + data + stack)
-  //   0x0200_4000                 : mtimecmp (lo), +4 hi      \  "CLINT" timer,
-  //   0x0200_BFF8                 : mtime    (lo), +4 hi      /  standard addrs
-  //   0x1000_0000                 : CONSOLE  (write a char; simulation only)
-  //   0x1000_0004                 : EXIT     (write code; simulation stops)
-  //   0x1000_0008                 : GPIO     (32-bit output port, e.g. LEDs)
-  //   0x1000_0010 .. 0x1000_0020  : cache statistics (read only, s5)
+  // SoC address map shared across single-cycle, multi-cycle, and pipelined variants:
+  //   0x0000_0000 .. RAM_BYTES-1 : main RAM (lowest 16 MiB window)
+  //   0x0200_4000 / 0x0200_BFF8  : CLINT-style mtimecmp / mtime (64-bit, lo then hi)
+  //   0x1000_0000                : sim console TX (write a byte)
+  //   0x1000_0004                : sim exit trigger (write exit code)
+  //   0x1000_0008                : 32-bit GPIO output (drives LEDs on FPGA)
+  //   0x1000_0010 .. 0x1000_0020 : read-only cache perf counters
   localparam logic [31:0] MMIO_MTIMECMP = 32'h0200_4000;
   localparam logic [31:0] MMIO_MTIME    = 32'h0200_BFF8;
   localparam logic [31:0] MMIO_CONSOLE  = 32'h1000_0000;
@@ -179,23 +151,19 @@ package rv_pkg;
   localparam logic [31:0] MMIO_DC_MISS  = 32'h1000_001C;
   localparam logic [31:0] MMIO_DC_WB    = 32'h1000_0020;
 
-  // An address is memory-mapped I/O (never cached) if any of bits 31:28 or
-  // 27:24 are set.  RAM lives in the lowest 16 MiB.
+  // Anything above 0x00FF_FFFF is treated as uncached MMIO space.
   function automatic logic is_mmio(input logic [31:0] addr);
     return (addr[31:24] != 8'h00);
   endfunction
 
-  // ---------------------------------------------------------------------------
-  // 7. ALU operation from funct3/funct7 for OP and OP-IMM instructions.
-  //    Used by the hardwired decoder and by the multi-cycle core's microcode
-  //    field "ALU function = from IR".
-  // ---------------------------------------------------------------------------
+  // Derive the ALU op from funct3 and bit 30 for OP / OP-IMM instructions.
+  // Note: SUB only exists for reg-reg (OPC_OP); ADDI ignores bit 30 since it's part of the imm.
   function automatic alu_op_e alu_op_from_ir(input logic [31:0] ir);
     logic [2:0] f3;
     logic       is_op, b30;
     f3    = ir[14:12];
-    is_op = (ir[6:0] == OPC_OP);        // register-register (SUB exists)
-    b30   = ir[30];                     // funct7 bit 5: SUB / SRA selector
+    is_op = (ir[6:0] == OPC_OP);
+    b30   = ir[30];
     case (f3)
       3'b000:  if (is_op && b30) return ALU_SUB; else return ALU_ADD;
       3'b001:  return ALU_SLL;
@@ -208,23 +176,18 @@ package rv_pkg;
     endcase
   endfunction
 
-  // ---------------------------------------------------------------------------
-  // 8. Load/store unit helpers (s2 "Endianness", s5 byte addressing).
-  //    Memory is 32 bits wide and little endian: byte k of a word is at
-  //    address word_address + k and sits in bits [8k+7 : 8k].
-  // ---------------------------------------------------------------------------
-
-  // Is the access misaligned?  funct3[1:0]: 00 byte, 01 half, 10 word.
+  // Check natural alignment from the low 2 address bits and funct3[1:0] (00=B, 01=H, 10=W).
   function automatic logic lsu_misaligned(input logic [1:0] off,
                                           input logic [2:0] f3);
     case (f3[1:0])
-      2'b00:   return 1'b0;           // bytes are always aligned
-      2'b01:   return off[0];         // halfword needs an even address
-      default: return (off != 2'b00); // word needs a multiple of 4
+      2'b00:   return 1'b0;           // byte accesses never misalign
+      2'b01:   return off[0];         // halfword must be 2-byte aligned
+      default: return (off != 2'b00); // word must be 4-byte aligned
     endcase
   endfunction
 
-  // Store: move the data into the right byte lane and build the byte enables.
+  // Pack byte enables and replicated write data for little-endian 32-bit memory.
+  // Replicating the byte/halfword across all lanes avoids a barrel shifter on the store path.
   function automatic logic [35:0] lsu_store(input logic [31:0] data,
                                             input logic [1:0]  off,
                                             input logic [2:0]  f3);
@@ -235,11 +198,11 @@ package rv_pkg;
       2'b01: begin wdata = {2{data[15:0]}}; be = off[1] ? 4'b1100 : 4'b0011; end
       default: begin wdata = data;          be = 4'b1111;                  end
     endcase
-    return {be, wdata};               // {byte enables, write data}
+    return {be, wdata};
   endfunction
 
-  // Load: pick the addressed byte/halfword out of the word and extend it.
-  // funct3[2] = 1 means unsigned (LBU, LHU): zero extension.
+  // Extract the addressed byte/halfword from a 32-bit little-endian word and sign/zero extend.
+  // funct3[2] == 1 selects zero-extension (LBU/LHU).
   function automatic logic [31:0] lsu_load(input logic [31:0] word,
                                            input logic [1:0]  off,
                                            input logic [2:0]  f3);
@@ -248,9 +211,9 @@ package rv_pkg;
     b = word[8*off +: 8];
     h = off[1] ? word[31:16] : word[15:0];
     case (f3)
-      3'b000:  return {{24{b[7]}},  b};   // LB  (sign extend)
+      3'b000:  return {{24{b[7]}},  b};   // LB
       3'b001:  return {{16{h[15]}}, h};   // LH
-      3'b100:  return {24'b0, b};         // LBU (zero extend)
+      3'b100:  return {24'b0, b};         // LBU
       3'b101:  return {16'b0, h};         // LHU
       default: return word;               // LW
     endcase

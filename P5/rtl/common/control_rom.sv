@@ -1,27 +1,6 @@
-// =============================================================================
-// control_rom.sv  -  MICROPROGRAMMED control unit            (s3 slides 17, 71)
-// -----------------------------------------------------------------------------
-// Structure exactly as on s3 slide 71:
-//
-//     instruction bits ──► Address Decoder ──► CONTROL STORE (ROM) ──► control word
-//                         (rv_decoder.sv)      one row per instruction
-//
-// Each row of the table below is one pre-computed control word ("Control Word
-// for ADD", "Control Word for SUB", ...).  Nothing is computed at run time: the
-// instruction only selects which stored row comes out.  That is the defining
-// property of microprogrammed control (s3 slide 15): "control signals are
-// pre-determined and stored in a control store".
-//
-// In the single-cycle core every instruction needs exactly ONE control word
-// (one microinstruction), so there is no micro-sequencer here.  The
-// multi-cycle core (core_mc) shows the full Mic-1 style sequencer with MPC,
-// MIR, next-address field and JAM bits.
-//
-// Implementation note: a combinational ROM is a case table.  Quartus stores
-// it in LUTs (a LUT *is* a small ROM).  Compare with control_hardwired.sv,
-// which produces the same words from Boolean equations on opcode/funct bits.
-// tb/tb_control_equiv.sv proves both units give identical outputs.
-// =============================================================================
+// ROM-based (microprogrammed) control unit.
+// Uses rv_decoder to classify the instruction into an index, then looks up a
+// pre-built ctrl_t word. Output matches control_hardwired bit-for-bit.
 module control_rom
   import rv_pkg::*;
 #(
@@ -29,15 +8,12 @@ module control_rom
 )(
   input  logic [31:0] instr,
   output ctrl_t       ctrl,
-  output instr_id_e   id              // exported for debugging / waveforms
+  output instr_id_e   id              // exposed for waveforms / debug
 );
 
-  // ---------------- 1. Address decoder ---------------------------------------
   rv_decoder #(.HAS_M(HAS_M)) u_dec (.instr(instr), .id(id));
 
-  // ---------------- 2. Control store ------------------------------------------
-  // Column order = field order of ctrl_t (see rv_pkg.sv):
-  //  ill rw  a_sel  b_sel  alu_op    imm   mr  mw  wb_sel  br  jal jalr csr ec  eb  mret md
+  // Shorthand flags to keep the table readable; column order matches ctrl_t in rv_pkg.
   localparam logic Y = 1'b1, N = 1'b0;
 
   always_comb begin
@@ -80,8 +56,7 @@ module control_rom
       I_MUL, I_MULH, I_MULHSU, I_MULHU, I_DIV, I_DIVU, I_REM, I_REMU
               : ctrl = {N,  Y,  A_RS1,  B_RS2, ALU_ADD,  IMM_I, N, N, WB_MD,  N, N,  N, N,  N, N, N, Y};
 
-      // FENCE, FENCE.I and WFI are legal but do nothing in these simple
-      // in-order cores (a NOP control word: every enable is 0).
+      // FENCE, FENCE.I, and WFI act as NOPs here
       I_FENCE, I_FENCE_I, I_WFI
               : ctrl = {N,  N,  A_RS1,  B_RS2, ALU_ADD,  IMM_I, N, N, WB_ALU, N, N,  N, N,  N, N, N, N};
 

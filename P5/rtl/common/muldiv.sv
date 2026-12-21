@@ -1,47 +1,13 @@
-// =============================================================================
-// muldiv.sv  -  RV32M multiply / divide unit                      (lecture s4)
-// -----------------------------------------------------------------------------
-// Contains three modules:
-//   booth_mul      : sequential radix-2 Booth multiplier, 1 bit per clock
-//   restoring_div  : sequential restoring divider,       1 bit per clock
-//   muldiv         : wrapper that decodes funct3 and handles signs
-//
-// Handshake used by the cores:
-//   start (1 cycle)  ->  busy = 1 for ~33 cycles  ->  valid = 1, result held
-//   'valid' stays 1 until the next start.  'abort' returns to idle at once
-//   (used by the pipeline when the instruction is flushed by a trap).
-//
-// Why sequential?  s4 "Multiplication hardware": the shift-and-add
-// multiplier needs one add per multiplier bit.  Doing all 32 adds in one
-// cycle needs 32 adders in series (a huge, slow circuit).  Doing one add per
-// clock re-uses a single adder, at the cost of ~33 clocks per operation.
-// (Cyclone V also has hard 27x27 DSP multipliers; Quartus would use them for
-// a plain "a*b".  Here the algorithm itself is the point.)
-// =============================================================================
+// RV32M iterative multiply/divide unit (booth_mul + restoring_div + muldiv wrapper).
+// Handshake: pulse start for 1 cycle -> busy stays high (~32-33 cycles) -> valid latches
+// high with result held until the next start. Asserting abort cancels immediately (used on
+// pipeline flushes/traps).
 
 
-// -----------------------------------------------------------------------------
-// booth_mul  -  Booth's algorithm for two's complement numbers  (s4 "Booth")
-// -----------------------------------------------------------------------------
-// Registers (names as in Stallings / the lecture notes):
-//   M   multiplicand
-//   Q   multiplier (shifted right each step)
-//   Q_1 the bit shifted out of Q last step  (Q_-1, initially 0)
-//   A   accumulator (upper half of the product)
-//
-// Each step looks at the pair {Q[0], Q_1}:
-//   0 0 / 1 1 : inside a run of equal bits  -> no operation
-//   1 0       : a run of 1s starts          -> A = A - M
-//   0 1       : a run of 1s ends            -> A = A + M
-// then shifts {A, Q, Q_1} ARITHMETICALLY right by one.
-// After N steps {A, Q} holds the 2N-bit product.
-//
-// RISC-V needs signed x signed (MULH), signed x unsigned (MULHSU) and
-// unsigned x unsigned (MULHU).  Trick: extend both 32-bit operands to 33
-// bits (sign extension if signed, zero extension if unsigned).  Every case
-// is then a signed 33 x 33 multiplication, which Booth handles directly.
-// A gets one extra guard bit (34 bits) so A +/- M never overflows.
-// -----------------------------------------------------------------------------
+// Sequential radix-2 Booth multiplier (1 bit/cycle).
+// Both 32-bit operands are extended to 33 bits (sign- or zero-extended based on *_signed)
+// so MUL, MULH, MULHSU, and MULHU all run through the exact same signed 33x33 Booth loop.
+// Accumulator A is 34 bits wide (1 extra guard bit) so A +/- M never overflows before shifting.
 module booth_mul (
   input  logic        clk,
   input  logic        rst,
@@ -52,23 +18,24 @@ module booth_mul (
   input  logic        a_signed,
   input  logic        b_signed,
   output logic        busy,
-  output logic        done,         // 1-cycle pulse when the product is ready
+  output logic        done,         // 1-cycle pulse when product is ready
   output logic [63:0] product
 );
-  localparam int N = 33;            // operand width after extension
+  localparam int N = 33;
 
-  logic [N:0]   A;                  // 34 bits: accumulator + guard bit
-  logic [N:0]   M;                  // multiplicand, sign-extended to 34 bits
-  logic [N-1:0] Q;                  // 33-bit multiplier
-  logic         Q_1;
-  logic [5:0]   count;              // steps remaining
+  logic [N:0]   A;                  // 34-bit accumulator (with guard bit)
+  logic [N:0]   M;                  // 34-bit sign-extended multiplicand
+  logic [N-1:0] Q;                  // 33-bit multiplier / lower product
+  logic         Q_1;                // previous LSB shifted out of Q
+  logic [5:0]   count;
 
-  logic [N:0] A_next;               // A after the add/subtract of this step
+  // Booth recoding on {Q[0], Q_1}: 10 -> sub M, 01 -> add M, 00/11 -> hold
+  logic [N:0] A_next;
   always_comb begin
     case ({Q[0], Q_1})
-      2'b10:   A_next = A - M;      // start of a run of 1s
-      2'b01:   A_next = A + M;      // end of a run of 1s
-      default: A_next = A;          // 00 or 11: nothing
+      2'b10:   A_next = A - M;
+      2'b01:   A_next = A + M;
+      default: A_next = A;
     endcase
   end
 
@@ -77,15 +44,14 @@ module booth_mul (
     if (rst || abort) begin
       busy <= 1'b0;
     end else if (start) begin
-      // load: A = 0, M = extended a, Q = extended b, Q_1 = 0
       A     <= '0;
       M     <= {{2{a_signed & a[31]}}, a};
       Q     <= {b_signed & b[31], b};
       Q_1   <= 1'b0;
-      count <= 6'd33;                 // N = 33 steps
+      count <= 6'd33;
       busy  <= 1'b1;
     end else if (busy) begin
-      // arithmetic shift right of the combined register {A_next, Q, Q_1}
+      // Arithmetic shift right of {A_next, Q, Q_1}
       A     <= {A_next[N], A_next[N:1]};
       Q     <= {A_next[0], Q[N-1:1]};
       Q_1   <= Q[0];
@@ -97,22 +63,15 @@ module booth_mul (
     end
   end
 
-  // {A,Q} is the 67-bit signed product; the low 64 bits are what RISC-V needs
+  // Low 64 bits of the 67-bit {A, Q} product
   assign product = {A[30:0], Q};
 
 endmodule
 
 
-// -----------------------------------------------------------------------------
-// restoring_div  -  unsigned restoring division       (s4 "Division hardware")
-// -----------------------------------------------------------------------------
-// Pencil-and-paper long division in binary, one quotient bit per clock:
-//   R:Q <<= 1           shift the next dividend bit into the remainder
-//   T = R - D           trial subtraction
-//   if T >= 0 : R = T, quotient bit = 1
-//   else      :        quotient bit = 0  ("restore": keep the old R)
-// After 32 steps Q = quotient, R = remainder.
-// -----------------------------------------------------------------------------
+// Unsigned 32-bit restoring divider (1 quotient bit/cycle).
+// Shifts the next dividend bit into R, tries R - D, and keeps T if non-negative
+// (setting the quotient bit to 1) or restores R_shift otherwise (quotient bit 0).
 module restoring_div (
   input  logic        clk,
   input  logic        rst,
@@ -125,12 +84,12 @@ module restoring_div (
   output logic [31:0] quotient,
   output logic [31:0] remainder
 );
-  logic [32:0] R;                   // 33 bits so the trial result has a sign
+  logic [32:0] R;                   // 33 bits so trial subtraction carries a sign bit
   logic [31:0] Q, D;
   logic [5:0]  count;
 
   logic [32:0] R_shift, T;
-  assign R_shift = {R[31:0], Q[31]};   // shift left, bring in next dividend bit
+  assign R_shift = {R[31:0], Q[31]};
   assign T       = R_shift - {1'b0, D};
 
   always_ff @(posedge clk) begin
@@ -144,10 +103,10 @@ module restoring_div (
       count <= 6'd32;
       busy  <= 1'b1;
     end else if (busy) begin
-      if (!T[32]) begin             // T >= 0 : subtraction succeeds
+      if (!T[32]) begin             // T >= 0: keep difference, shift in 1
         R <= T;
         Q <= {Q[30:0], 1'b1};
-      end else begin                // T < 0  : restore (keep shifted R)
+      end else begin                // T < 0: restore shifted remainder, shift in 0
         R <= R_shift;
         Q <= {Q[30:0], 1'b0};
       end
@@ -165,18 +124,9 @@ module restoring_div (
 endmodule
 
 
-// -----------------------------------------------------------------------------
-// muldiv  -  RV32M front end
-// -----------------------------------------------------------------------------
-// funct3: 000 MUL    001 MULH   010 MULHSU  011 MULHU
-//         100 DIV    101 DIVU   110 REM     111 REMU
-// Signed division is done on magnitudes, then the signs are fixed:
-//   quotient sign  = sign(a) XOR sign(b)
-//   remainder sign = sign(a)                 (RISC-V rounds toward zero)
-// Special cases required by the RISC-V spec (no exception is raised):
-//   x / 0         -> quotient = all ones, remainder = x
-//   -2^31 / -1    -> quotient = -2^31,   remainder = 0  (falls out naturally)
-// -----------------------------------------------------------------------------
+// RV32M top-level wrapper: decodes funct3, converts signed division to unsigned
+// magnitudes, fixes output signs, and handles RISC-V div-by-zero / INT_MIN edge cases.
+// (INT_MIN / -1 naturally yields quotient = -2^31 and remainder = 0 in two's complement.)
 module muldiv (
   input  logic        clk,
   input  logic        rst,
@@ -186,27 +136,25 @@ module muldiv (
   input  logic [31:0] a,            // rs1
   input  logic [31:0] b,            // rs2
   output logic        busy,
-  output logic        valid,        // result valid (held until next start)
+  output logic        valid,        // stays high until next start or abort
   output logic [31:0] result
 );
-  // ---------------- latch the operation at start -----------------------------
-  logic [2:0] f3_q;
-  logic       neg_q, neg_r, div0;
+  logic [2:0]  f3_q;
+  logic        neg_q, neg_r, div0;
   logic [31:0] a_q;
 
   logic is_div, a_sgn, b_sgn;
   assign is_div = funct3[2];
-  // which operands are signed?
-  assign a_sgn  = (funct3 == 3'b001) || (funct3 == 3'b010) ||   // MULH, MULHSU
-                  (funct3 == 3'b100) || (funct3 == 3'b110);     // DIV, REM
-  assign b_sgn  = (funct3 == 3'b001) ||                          // MULH
-                  (funct3 == 3'b100) || (funct3 == 3'b110);     // DIV, REM
+  // Signedness per funct3: MULH(001)/MULHSU(010)/DIV(100)/REM(110)
+  assign a_sgn  = (funct3 == 3'b001) || (funct3 == 3'b010) ||
+                  (funct3 == 3'b100) || (funct3 == 3'b110);
+  assign b_sgn  = (funct3 == 3'b001) ||
+                  (funct3 == 3'b100) || (funct3 == 3'b110);
 
-  logic [31:0] a_mag, b_mag;        // magnitudes for signed division
+  logic [31:0] a_mag, b_mag;
   assign a_mag = (a_sgn && a[31]) ? -a : a;
   assign b_mag = (b_sgn && b[31]) ? -b : b;
 
-  // ---------------- the two sequential units ---------------------------------
   logic        m_busy, m_done, d_busy, d_done;
   logic [63:0] prod;
   logic [31:0] quo, rem;
@@ -225,6 +173,7 @@ module muldiv (
     .busy(d_busy), .done(d_done), .quotient(quo), .remainder(rem)
   );
 
+  // Latch operation metadata at start so inputs don't need to stay stable while busy
   always_ff @(posedge clk) begin
     if (rst || abort) begin
       valid <= 1'b0;
@@ -242,7 +191,7 @@ module muldiv (
 
   assign busy = m_busy || d_busy;
 
-  // ---------------- select / fix up the result -------------------------------
+  // Select output slice and apply sign / divide-by-zero rules per RISC-V M spec
   always_comb begin
     case (f3_q)
       3'b000:  result = prod[31:0];                         // MUL
@@ -250,9 +199,9 @@ module muldiv (
       3'b010,
       3'b011:  result = prod[63:32];                        // MULH, MULHSU, MULHU
       3'b100,
-      3'b101:  result = div0  ? 32'hFFFF_FFFF              // DIV, DIVU
+      3'b101:  result = div0  ? 32'hFFFF_FFFF              // DIV, DIVU (x/0 -> -1)
                        : (neg_q ? -quo : quo);
-      default: result = div0  ? a_q                         // REM, REMU
+      default: result = div0  ? a_q                         // REM, REMU (x%0 -> x)
                        : (neg_r ? -rem : rem);
     endcase
   end
