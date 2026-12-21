@@ -1,0 +1,113 @@
+
+build/rv32um-rem.elf:     file format elf32-littleriscv
+
+
+Disassembly of section .text:
+
+00000000 <_start>:
+   0:	00000297          	auipc	t0,0x0
+   4:	01428293          	addi	t0,t0,20 # 14 <trap_vector>
+   8:	30529073          	csrw	mtvec,t0
+   c:	00000193          	li	gp,0
+  10:	0240006f          	j	34 <test_2>
+
+00000014 <trap_vector>:
+  14:	34202573          	csrr	a0,mcause
+  18:	3e850513          	addi	a0,a0,1000
+  1c:	00151513          	slli	a0,a0,0x1
+  20:	00156513          	ori	a0,a0,1
+  24:	100002b7          	lui	t0,0x10000
+  28:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+  2c:	00a2a023          	sw	a0,0(t0)
+  30:	0000006f          	j	30 <trap_vector+0x1c>
+
+00000034 <test_2>:
+  34:	00200193          	li	gp,2
+  38:	01400593          	li	a1,20
+  3c:	00600613          	li	a2,6
+  40:	02c5e733          	rem	a4,a1,a2
+  44:	00200393          	li	t2,2
+  48:	0c771463          	bne	a4,t2,110 <fail>
+
+0000004c <test_3>:
+  4c:	00300193          	li	gp,3
+  50:	fec00593          	li	a1,-20
+  54:	00600613          	li	a2,6
+  58:	02c5e733          	rem	a4,a1,a2
+  5c:	ffe00393          	li	t2,-2
+  60:	0a771863          	bne	a4,t2,110 <fail>
+
+00000064 <test_4>:
+  64:	00400193          	li	gp,4
+  68:	01400593          	li	a1,20
+  6c:	ffa00613          	li	a2,-6
+  70:	02c5e733          	rem	a4,a1,a2
+  74:	00200393          	li	t2,2
+  78:	08771c63          	bne	a4,t2,110 <fail>
+
+0000007c <test_5>:
+  7c:	00500193          	li	gp,5
+  80:	fec00593          	li	a1,-20
+  84:	ffa00613          	li	a2,-6
+  88:	02c5e733          	rem	a4,a1,a2
+  8c:	ffe00393          	li	t2,-2
+  90:	08771063          	bne	a4,t2,110 <fail>
+
+00000094 <test_6>:
+  94:	00600193          	li	gp,6
+  98:	800005b7          	lui	a1,0x80000
+  9c:	00100613          	li	a2,1
+  a0:	02c5e733          	rem	a4,a1,a2
+  a4:	00000393          	li	t2,0
+  a8:	06771463          	bne	a4,t2,110 <fail>
+
+000000ac <test_7>:
+  ac:	00700193          	li	gp,7
+  b0:	800005b7          	lui	a1,0x80000
+  b4:	fff00613          	li	a2,-1
+  b8:	02c5e733          	rem	a4,a1,a2
+  bc:	00000393          	li	t2,0
+  c0:	04771863          	bne	a4,t2,110 <fail>
+
+000000c4 <test_8>:
+  c4:	00800193          	li	gp,8
+  c8:	800005b7          	lui	a1,0x80000
+  cc:	00000613          	li	a2,0
+  d0:	02c5e733          	rem	a4,a1,a2
+  d4:	800003b7          	lui	t2,0x80000
+  d8:	02771c63          	bne	a4,t2,110 <fail>
+
+000000dc <test_9>:
+  dc:	00900193          	li	gp,9
+  e0:	00100593          	li	a1,1
+  e4:	00000613          	li	a2,0
+  e8:	02c5e733          	rem	a4,a1,a2
+  ec:	00100393          	li	t2,1
+  f0:	02771063          	bne	a4,t2,110 <fail>
+
+000000f4 <test_10>:
+  f4:	00a00193          	li	gp,10
+  f8:	00000593          	li	a1,0
+  fc:	00000613          	li	a2,0
+ 100:	02c5e733          	rem	a4,a1,a2
+ 104:	00000393          	li	t2,0
+ 108:	00771463          	bne	a4,t2,110 <fail>
+ 10c:	02301063          	bne	zero,gp,12c <pass>
+
+00000110 <fail>:
+ 110:	0ff0000f          	fence
+ 114:	00119513          	slli	a0,gp,0x1
+ 118:	00156513          	ori	a0,a0,1
+ 11c:	100002b7          	lui	t0,0x10000
+ 120:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+ 124:	00a2a023          	sw	a0,0(t0)
+ 128:	0000006f          	j	128 <fail+0x18>
+
+0000012c <pass>:
+ 12c:	0ff0000f          	fence
+ 130:	00100513          	li	a0,1
+ 134:	100002b7          	lui	t0,0x10000
+ 138:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+ 13c:	00a2a023          	sw	a0,0(t0)
+ 140:	0000006f          	j	140 <pass+0x14>
+ 144:	c0001073          	unimp

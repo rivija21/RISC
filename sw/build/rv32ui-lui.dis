@@ -1,0 +1,74 @@
+
+build/rv32ui-lui.elf:     file format elf32-littleriscv
+
+
+Disassembly of section .text:
+
+00000000 <_start>:
+   0:	00000297          	auipc	t0,0x0
+   4:	01428293          	addi	t0,t0,20 # 14 <trap_vector>
+   8:	30529073          	csrw	mtvec,t0
+   c:	00000193          	li	gp,0
+  10:	0240006f          	j	34 <test_2>
+
+00000014 <trap_vector>:
+  14:	34202573          	csrr	a0,mcause
+  18:	3e850513          	addi	a0,a0,1000
+  1c:	00151513          	slli	a0,a0,0x1
+  20:	00156513          	ori	a0,a0,1
+  24:	100002b7          	lui	t0,0x10000
+  28:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+  2c:	00a2a023          	sw	a0,0(t0)
+  30:	0000006f          	j	30 <trap_vector+0x1c>
+
+00000034 <test_2>:
+  34:	00200193          	li	gp,2
+  38:	000000b7          	lui	ra,0x0
+  3c:	00000393          	li	t2,0
+  40:	04709a63          	bne	ra,t2,94 <fail>
+
+00000044 <test_3>:
+  44:	00300193          	li	gp,3
+  48:	fffff0b7          	lui	ra,0xfffff
+  4c:	4010d093          	srai	ra,ra,0x1
+  50:	80000393          	li	t2,-2048
+  54:	04709063          	bne	ra,t2,94 <fail>
+
+00000058 <test_4>:
+  58:	00400193          	li	gp,4
+  5c:	7ffff0b7          	lui	ra,0x7ffff
+  60:	4140d093          	srai	ra,ra,0x14
+  64:	7ff00393          	li	t2,2047
+  68:	02709663          	bne	ra,t2,94 <fail>
+
+0000006c <test_5>:
+  6c:	00500193          	li	gp,5
+  70:	800000b7          	lui	ra,0x80000
+  74:	4140d093          	srai	ra,ra,0x14
+  78:	80000393          	li	t2,-2048
+  7c:	00709c63          	bne	ra,t2,94 <fail>
+
+00000080 <test_6>:
+  80:	00600193          	li	gp,6
+  84:	80000037          	lui	zero,0x80000
+  88:	00000393          	li	t2,0
+  8c:	00701463          	bne	zero,t2,94 <fail>
+  90:	02301063          	bne	zero,gp,b0 <pass>
+
+00000094 <fail>:
+  94:	0ff0000f          	fence
+  98:	00119513          	slli	a0,gp,0x1
+  9c:	00156513          	ori	a0,a0,1
+  a0:	100002b7          	lui	t0,0x10000
+  a4:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+  a8:	00a2a023          	sw	a0,0(t0)
+  ac:	0000006f          	j	ac <fail+0x18>
+
+000000b0 <pass>:
+  b0:	0ff0000f          	fence
+  b4:	00100513          	li	a0,1
+  b8:	100002b7          	lui	t0,0x10000
+  bc:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+  c0:	00a2a023          	sw	a0,0(t0)
+  c4:	0000006f          	j	c4 <pass+0x14>
+  c8:	c0001073          	unimp

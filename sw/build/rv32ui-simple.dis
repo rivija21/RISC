@@ -1,0 +1,31 @@
+
+build/rv32ui-simple.elf:     file format elf32-littleriscv
+
+
+Disassembly of section .text:
+
+00000000 <_start>:
+   0:	00000297          	auipc	t0,0x0
+   4:	01428293          	addi	t0,t0,20 # 14 <trap_vector>
+   8:	30529073          	csrw	mtvec,t0
+   c:	00000193          	li	gp,0
+  10:	0240006f          	j	34 <test_start>
+
+00000014 <trap_vector>:
+  14:	34202573          	csrr	a0,mcause
+  18:	3e850513          	addi	a0,a0,1000
+  1c:	00151513          	slli	a0,a0,0x1
+  20:	00156513          	ori	a0,a0,1
+  24:	100002b7          	lui	t0,0x10000
+  28:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+  2c:	00a2a023          	sw	a0,0(t0)
+  30:	0000006f          	j	30 <trap_vector+0x1c>
+
+00000034 <test_start>:
+  34:	0ff0000f          	fence
+  38:	00100513          	li	a0,1
+  3c:	100002b7          	lui	t0,0x10000
+  40:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+  44:	00a2a023          	sw	a0,0(t0)
+  48:	0000006f          	j	48 <test_start+0x14>
+  4c:	c0001073          	unimp

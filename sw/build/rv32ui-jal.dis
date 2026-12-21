@@ -1,0 +1,69 @@
+
+build/rv32ui-jal.elf:     file format elf32-littleriscv
+
+
+Disassembly of section .text:
+
+00000000 <_start>:
+   0:	00000297          	auipc	t0,0x0
+   4:	01428293          	addi	t0,t0,20 # 14 <trap_vector>
+   8:	30529073          	csrw	mtvec,t0
+   c:	00000193          	li	gp,0
+  10:	0240006f          	j	34 <test_2>
+
+00000014 <trap_vector>:
+  14:	34202573          	csrr	a0,mcause
+  18:	3e850513          	addi	a0,a0,1000
+  1c:	00151513          	slli	a0,a0,0x1
+  20:	00156513          	ori	a0,a0,1
+  24:	100002b7          	lui	t0,0x10000
+  28:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+  2c:	00a2a023          	sw	a0,0(t0)
+  30:	0000006f          	j	30 <trap_vector+0x1c>
+
+00000034 <test_2>:
+  34:	00200193          	li	gp,2
+  38:	00000093          	li	ra,0
+  3c:	0100026f          	jal	tp,4c <target_2>
+
+00000040 <linkaddr_2>:
+  40:	00000013          	nop
+  44:	00000013          	nop
+  48:	0400006f          	j	88 <fail>
+
+0000004c <target_2>:
+  4c:	00000117          	auipc	sp,0x0
+  50:	ff410113          	addi	sp,sp,-12 # 40 <linkaddr_2>
+  54:	02411a63          	bne	sp,tp,88 <fail>
+
+00000058 <test_3>:
+  58:	00300193          	li	gp,3
+  5c:	00100093          	li	ra,1
+  60:	0140006f          	j	74 <test_3+0x1c>
+  64:	00108093          	addi	ra,ra,1
+  68:	00108093          	addi	ra,ra,1
+  6c:	00108093          	addi	ra,ra,1
+  70:	00108093          	addi	ra,ra,1
+  74:	00108093          	addi	ra,ra,1
+  78:	00108093          	addi	ra,ra,1
+  7c:	00300393          	li	t2,3
+  80:	00709463          	bne	ra,t2,88 <fail>
+  84:	02301063          	bne	zero,gp,a4 <pass>
+
+00000088 <fail>:
+  88:	0ff0000f          	fence
+  8c:	00119513          	slli	a0,gp,0x1
+  90:	00156513          	ori	a0,a0,1
+  94:	100002b7          	lui	t0,0x10000
+  98:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+  9c:	00a2a023          	sw	a0,0(t0)
+  a0:	0000006f          	j	a0 <fail+0x18>
+
+000000a4 <pass>:
+  a4:	0ff0000f          	fence
+  a8:	00100513          	li	a0,1
+  ac:	100002b7          	lui	t0,0x10000
+  b0:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+  b4:	00a2a023          	sw	a0,0(t0)
+  b8:	0000006f          	j	b8 <pass+0x14>
+  bc:	c0001073          	unimp

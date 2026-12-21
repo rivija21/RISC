@@ -1,0 +1,300 @@
+
+build/trap_test.elf:     file format elf32-littleriscv
+
+
+Disassembly of section .text:
+
+00000000 <_start>:
+   0:	54000113          	li	sp,1344
+   4:	00000297          	auipc	t0,0x0
+   8:	3ac28293          	addi	t0,t0,940 # 3b0 <handler>
+   c:	30529073          	csrw	mtvec,t0
+  10:	30502373          	csrr	t1,mtvec
+  14:	00100193          	li	gp,1
+  18:	36629c63          	bne	t0,t1,390 <fail>
+  1c:	123452b7          	lui	t0,0x12345
+  20:	67828293          	addi	t0,t0,1656 # 12345678 <__stack_top+0x12341678>
+  24:	34029073          	csrw	mscratch,t0
+  28:	34002373          	csrr	t1,mscratch
+  2c:	00200193          	li	gp,2
+  30:	36629063          	bne	t0,t1,390 <fail>
+  34:	00f00393          	li	t2,15
+  38:	3403ae73          	csrrs	t3,mscratch,t2
+  3c:	00300193          	li	gp,3
+  40:	345e1863          	bne	t3,t0,390 <fail>
+  44:	34002373          	csrr	t1,mscratch
+  48:	123452b7          	lui	t0,0x12345
+  4c:	67f28293          	addi	t0,t0,1663 # 1234567f <__stack_top+0x1234167f>
+  50:	00400193          	li	gp,4
+  54:	32629e63          	bne	t0,t1,390 <fail>
+  58:	3403fe73          	csrrci	t3,mscratch,7
+  5c:	34002373          	csrr	t1,mscratch
+  60:	123452b7          	lui	t0,0x12345
+  64:	67828293          	addi	t0,t0,1656 # 12345678 <__stack_top+0x12341678>
+  68:	00500193          	li	gp,5
+  6c:	32629263          	bne	t0,t1,390 <fail>
+  70:	340ade73          	csrrwi	t3,mscratch,21
+  74:	34002373          	csrr	t1,mscratch
+  78:	01500293          	li	t0,21
+  7c:	00600193          	li	gp,6
+  80:	30629863          	bne	t0,t1,390 <fail>
+  84:	301022f3          	csrr	t0,misa
+  88:	01e2d313          	srli	t1,t0,0x1e
+  8c:	00100393          	li	t2,1
+  90:	00700193          	li	gp,7
+  94:	2e731e63          	bne	t1,t2,390 <fail>
+  98:	1002f313          	andi	t1,t0,256
+  9c:	10000393          	li	t2,256
+  a0:	00800193          	li	gp,8
+  a4:	2e731663          	bne	t1,t2,390 <fail>
+  a8:	b02022f3          	csrr	t0,minstret
+  ac:	00000013          	nop
+  b0:	00000013          	nop
+  b4:	00000013          	nop
+  b8:	00000013          	nop
+  bc:	00000013          	nop
+  c0:	b0202373          	csrr	t1,minstret
+  c4:	40530333          	sub	t1,t1,t0
+  c8:	00600393          	li	t2,6
+  cc:	00900193          	li	gp,9
+  d0:	2c731063          	bne	t1,t2,390 <fail>
+  d4:	c00022f3          	rdcycle	t0
+  d8:	00000013          	nop
+  dc:	c0002373          	rdcycle	t1
+  e0:	00a00193          	li	gp,10
+  e4:	2a62f663          	bgeu	t0,t1,390 <fail>
+  e8:	c02022f3          	rdinstret	t0
+  ec:	b0002373          	csrr	t1,mcycle
+  f0:	00b00193          	li	gp,11
+  f4:	28536e63          	bltu	t1,t0,390 <fail>
+  f8:	42002223          	sw	zero,1060(zero) # 424 <rec_cause>
+
+000000fc <e_ecall>:
+  fc:	00000073          	ecall
+ 100:	00c00193          	li	gp,12
+ 104:	42402283          	lw	t0,1060(zero) # 424 <rec_cause>
+ 108:	00b00313          	li	t1,11
+ 10c:	28629263          	bne	t0,t1,390 <fail>
+ 110:	42802283          	lw	t0,1064(zero) # 428 <rec_epc>
+ 114:	00000317          	auipc	t1,0x0
+ 118:	fe830313          	addi	t1,t1,-24 # fc <e_ecall>
+ 11c:	26629a63          	bne	t0,t1,390 <fail>
+
+00000120 <e_ebreak>:
+ 120:	00100073          	ebreak
+ 124:	00d00193          	li	gp,13
+ 128:	42402283          	lw	t0,1060(zero) # 424 <rec_cause>
+ 12c:	00300313          	li	t1,3
+ 130:	26629063          	bne	t0,t1,390 <fail>
+ 134:	42802283          	lw	t0,1064(zero) # 428 <rec_epc>
+ 138:	00000317          	auipc	t1,0x0
+ 13c:	fe830313          	addi	t1,t1,-24 # 120 <e_ebreak>
+ 140:	24629863          	bne	t0,t1,390 <fail>
+
+00000144 <e_ill>:
+ 144:	ffffffff          	.word	0xffffffff
+ 148:	00e00193          	li	gp,14
+ 14c:	42402283          	lw	t0,1060(zero) # 424 <rec_cause>
+ 150:	00200313          	li	t1,2
+ 154:	22629e63          	bne	t0,t1,390 <fail>
+ 158:	42802283          	lw	t0,1064(zero) # 428 <rec_epc>
+ 15c:	00000317          	auipc	t1,0x0
+ 160:	fe830313          	addi	t1,t1,-24 # 144 <e_ill>
+ 164:	22629663          	bne	t0,t1,390 <fail>
+ 168:	42c02283          	lw	t0,1068(zero) # 42c <rec_tval>
+ 16c:	fff00313          	li	t1,-1
+ 170:	00f00193          	li	gp,15
+ 174:	20629e63          	bne	t0,t1,390 <fail>
+
+00000178 <e_ro>:
+ 178:	c0001073          	unimp
+ 17c:	01000193          	li	gp,16
+ 180:	42402283          	lw	t0,1060(zero) # 424 <rec_cause>
+ 184:	00200313          	li	t1,2
+ 188:	20629463          	bne	t0,t1,390 <fail>
+ 18c:	42802283          	lw	t0,1064(zero) # 428 <rec_epc>
+ 190:	00000317          	auipc	t1,0x0
+ 194:	fe830313          	addi	t1,t1,-24 # 178 <e_ro>
+ 198:	1e629c63          	bne	t0,t1,390 <fail>
+
+0000019c <e_unk>:
+ 19c:	7c0022f3          	csrr	t0,0x7c0
+ 1a0:	01100193          	li	gp,17
+ 1a4:	42402283          	lw	t0,1060(zero) # 424 <rec_cause>
+ 1a8:	00200313          	li	t1,2
+ 1ac:	1e629263          	bne	t0,t1,390 <fail>
+ 1b0:	42802283          	lw	t0,1064(zero) # 428 <rec_epc>
+ 1b4:	00000317          	auipc	t1,0x0
+ 1b8:	fe830313          	addi	t1,t1,-24 # 19c <e_unk>
+ 1bc:	1c629a63          	bne	t0,t1,390 <fail>
+ 1c0:	42000413          	li	s0,1056
+ 1c4:	0000b4b7          	lui	s1,0xb
+ 1c8:	bcd48493          	addi	s1,s1,-1075 # abcd <__stack_top+0x6bcd>
+
+000001cc <e_lmis>:
+ 1cc:	00242483          	lw	s1,2(s0)
+ 1d0:	01200193          	li	gp,18
+ 1d4:	42402283          	lw	t0,1060(zero) # 424 <rec_cause>
+ 1d8:	00400313          	li	t1,4
+ 1dc:	1a629a63          	bne	t0,t1,390 <fail>
+ 1e0:	42802283          	lw	t0,1064(zero) # 428 <rec_epc>
+ 1e4:	00000317          	auipc	t1,0x0
+ 1e8:	fe830313          	addi	t1,t1,-24 # 1cc <e_lmis>
+ 1ec:	1a629263          	bne	t0,t1,390 <fail>
+ 1f0:	42c02283          	lw	t0,1068(zero) # 42c <rec_tval>
+ 1f4:	00240313          	addi	t1,s0,2
+ 1f8:	01300193          	li	gp,19
+ 1fc:	18629a63          	bne	t0,t1,390 <fail>
+ 200:	0000b2b7          	lui	t0,0xb
+ 204:	bcd28293          	addi	t0,t0,-1075 # abcd <__stack_top+0x6bcd>
+ 208:	01400193          	li	gp,20
+ 20c:	18549263          	bne	s1,t0,390 <fail>
+ 210:	000053b7          	lui	t2,0x5
+ 214:	55538393          	addi	t2,t2,1365 # 5555 <__stack_top+0x1555>
+
+00000218 <e_smis>:
+ 218:	007410a3          	sh	t2,1(s0)
+ 21c:	01500193          	li	gp,21
+ 220:	42402283          	lw	t0,1060(zero) # 424 <rec_cause>
+ 224:	00600313          	li	t1,6
+ 228:	16629463          	bne	t0,t1,390 <fail>
+ 22c:	42802283          	lw	t0,1064(zero) # 428 <rec_epc>
+ 230:	00000317          	auipc	t1,0x0
+ 234:	fe830313          	addi	t1,t1,-24 # 218 <e_smis>
+ 238:	14629c63          	bne	t0,t1,390 <fail>
+ 23c:	00042283          	lw	t0,0(s0)
+ 240:	11223337          	lui	t1,0x11223
+ 244:	34430313          	addi	t1,t1,836 # 11223344 <__stack_top+0x1121f344>
+ 248:	01600193          	li	gp,22
+ 24c:	14629263          	bne	t0,t1,390 <fail>
+ 250:	00000297          	auipc	t0,0x0
+ 254:	15828293          	addi	t0,t0,344 # 3a8 <jmp_target>
+ 258:	00228293          	addi	t0,t0,2
+ 25c:	77700093          	li	ra,1911
+
+00000260 <e_jmis>:
+ 260:	000280e7          	jalr	t0
+ 264:	01700193          	li	gp,23
+ 268:	42402283          	lw	t0,1060(zero) # 424 <rec_cause>
+ 26c:	00000313          	li	t1,0
+ 270:	12629063          	bne	t0,t1,390 <fail>
+ 274:	42802283          	lw	t0,1064(zero) # 428 <rec_epc>
+ 278:	00000317          	auipc	t1,0x0
+ 27c:	fe830313          	addi	t1,t1,-24 # 260 <e_jmis>
+ 280:	10629863          	bne	t0,t1,390 <fail>
+ 284:	77700313          	li	t1,1911
+ 288:	01800193          	li	gp,24
+ 28c:	10609263          	bne	ra,t1,390 <fail>
+ 290:	00144283          	lbu	t0,1(s0)
+ 294:	03300313          	li	t1,51
+ 298:	01900193          	li	gp,25
+ 29c:	0e629a63          	bne	t0,t1,390 <fail>
+ 2a0:	00241283          	lh	t0,2(s0)
+ 2a4:	00001337          	lui	t1,0x1
+ 2a8:	12230313          	addi	t1,t1,290 # 1122 <__bss_end+0xbe2>
+ 2ac:	01a00193          	li	gp,26
+ 2b0:	0e629063          	bne	t0,t1,390 <fail>
+ 2b4:	00800293          	li	t0,8
+ 2b8:	3002a073          	csrs	mstatus,t0
+
+000002bc <e_ec2>:
+ 2bc:	00000073          	ecall
+ 2c0:	01b00193          	li	gp,27
+ 2c4:	42402283          	lw	t0,1060(zero) # 424 <rec_cause>
+ 2c8:	00b00313          	li	t1,11
+ 2cc:	0c629263          	bne	t0,t1,390 <fail>
+ 2d0:	42802283          	lw	t0,1064(zero) # 428 <rec_epc>
+ 2d4:	00000317          	auipc	t1,0x0
+ 2d8:	fe830313          	addi	t1,t1,-24 # 2bc <e_ec2>
+ 2dc:	0a629a63          	bne	t0,t1,390 <fail>
+ 2e0:	43002283          	lw	t0,1072(zero) # 430 <rec_mstatus>
+ 2e4:	0882f293          	andi	t0,t0,136
+ 2e8:	08000313          	li	t1,128
+ 2ec:	01c00193          	li	gp,28
+ 2f0:	0a629063          	bne	t0,t1,390 <fail>
+ 2f4:	300022f3          	csrr	t0,mstatus
+ 2f8:	0082f293          	andi	t0,t0,8
+ 2fc:	00800313          	li	t1,8
+ 300:	01d00193          	li	gp,29
+ 304:	08629663          	bne	t0,t1,390 <fail>
+ 308:	30047073          	csrci	mstatus,8
+ 30c:	42002a23          	sw	zero,1076(zero) # 434 <irq_count>
+ 310:	0200c2b7          	lui	t0,0x200c
+ 314:	ff828293          	addi	t0,t0,-8 # 200bff8 <__stack_top+0x2007ff8>
+ 318:	0002a303          	lw	t1,0(t0)
+ 31c:	0c830313          	addi	t1,t1,200
+ 320:	020042b7          	lui	t0,0x2004
+ 324:	00000393          	li	t2,0
+ 328:	0072a223          	sw	t2,4(t0) # 2004004 <__stack_top+0x2000004>
+ 32c:	0062a023          	sw	t1,0(t0)
+ 330:	08000293          	li	t0,128
+ 334:	3042a073          	csrs	mie,t0
+ 338:	30046073          	csrsi	mstatus,8
+ 33c:	00018e37          	lui	t3,0x18
+ 340:	6a0e0e13          	addi	t3,t3,1696 # 186a0 <__stack_top+0x146a0>
+
+00000344 <wait_irq>:
+ 344:	43402283          	lw	t0,1076(zero) # 434 <irq_count>
+ 348:	00029a63          	bnez	t0,35c <got_irq>
+ 34c:	fffe0e13          	addi	t3,t3,-1
+ 350:	fe0e1ae3          	bnez	t3,344 <wait_irq>
+ 354:	01e00193          	li	gp,30
+ 358:	0380006f          	j	390 <fail>
+
+0000035c <got_irq>:
+ 35c:	30047073          	csrci	mstatus,8
+ 360:	01f00193          	li	gp,31
+ 364:	42402283          	lw	t0,1060(zero) # 424 <rec_cause>
+ 368:	80000337          	lui	t1,0x80000
+ 36c:	00730313          	addi	t1,t1,7 # 80000007 <__stack_top+0x7fffc007>
+ 370:	02629063          	bne	t0,t1,390 <fail>
+ 374:	10500073          	wfi
+ 378:	0ff0000f          	fence
+
+0000037c <pass>:
+ 37c:	00100513          	li	a0,1
+ 380:	100002b7          	lui	t0,0x10000
+ 384:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+ 388:	00a2a023          	sw	a0,0(t0)
+ 38c:	0000006f          	j	38c <pass+0x10>
+
+00000390 <fail>:
+ 390:	00119513          	slli	a0,gp,0x1
+ 394:	00156513          	ori	a0,a0,1
+ 398:	100002b7          	lui	t0,0x10000
+ 39c:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+ 3a0:	00a2a023          	sw	a0,0(t0)
+ 3a4:	0000006f          	j	3a4 <fail+0x14>
+
+000003a8 <jmp_target>:
+ 3a8:	00000013          	nop
+ 3ac:	00000013          	nop
+
+000003b0 <handler>:
+ 3b0:	34029073          	csrw	mscratch,t0
+ 3b4:	342022f3          	csrr	t0,mcause
+ 3b8:	42502223          	sw	t0,1060(zero) # 424 <rec_cause>
+ 3bc:	341022f3          	csrr	t0,mepc
+ 3c0:	42502423          	sw	t0,1064(zero) # 428 <rec_epc>
+ 3c4:	343022f3          	csrr	t0,mtval
+ 3c8:	42502623          	sw	t0,1068(zero) # 42c <rec_tval>
+ 3cc:	300022f3          	csrr	t0,mstatus
+ 3d0:	42502823          	sw	t0,1072(zero) # 430 <rec_mstatus>
+ 3d4:	342022f3          	csrr	t0,mcause
+ 3d8:	0002cc63          	bltz	t0,3f0 <h_irq>
+ 3dc:	341022f3          	csrr	t0,mepc
+ 3e0:	00428293          	addi	t0,t0,4
+ 3e4:	34129073          	csrw	mepc,t0
+ 3e8:	340022f3          	csrr	t0,mscratch
+ 3ec:	30200073          	mret
+
+000003f0 <h_irq>:
+ 3f0:	020042b7          	lui	t0,0x2004
+ 3f4:	fff00f93          	li	t6,-1
+ 3f8:	01f2a223          	sw	t6,4(t0) # 2004004 <__stack_top+0x2000004>
+ 3fc:	01f2a023          	sw	t6,0(t0)
+ 400:	43402283          	lw	t0,1076(zero) # 434 <irq_count>
+ 404:	00128293          	addi	t0,t0,1
+ 408:	42502a23          	sw	t0,1076(zero) # 434 <irq_count>
+ 40c:	340022f3          	csrr	t0,mscratch
+ 410:	30200073          	mret

@@ -2,7 +2,7 @@
 // Select core variant via CORE: 0 = soc_mc, 1 = soc_sc (CTRL_ROM=1/0), 2 = soc_pipe.
 // Exposing gpio_out keeps the synthesis tool from pruning the CPU during area/timing runs.
 module fpga_top #(
-  parameter int CORE        = 2,
+  parameter int CORE = 0,
   parameter int CTRL_ROM    = 1,
   parameter int RAM_BYTES   = 4096,
   parameter int MEM_LATENCY = 4,

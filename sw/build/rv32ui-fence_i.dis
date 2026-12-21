@@ -1,0 +1,73 @@
+
+build/rv32ui-fence_i.elf:     file format elf32-littleriscv
+
+
+Disassembly of section .text:
+
+00000000 <_start>:
+   0:	00000297          	auipc	t0,0x0
+   4:	01428293          	addi	t0,t0,20 # 14 <trap_vector>
+   8:	30529073          	csrw	mtvec,t0
+   c:	00000193          	li	gp,0
+  10:	0240006f          	j	34 <test_start>
+
+00000014 <trap_vector>:
+  14:	34202573          	csrr	a0,mcause
+  18:	3e850513          	addi	a0,a0,1000
+  1c:	00151513          	slli	a0,a0,0x1
+  20:	00156513          	ori	a0,a0,1
+  24:	100002b7          	lui	t0,0x10000
+  28:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+  2c:	00a2a023          	sw	a0,0(t0)
+  30:	0000006f          	j	30 <trap_vector+0x1c>
+
+00000034 <test_start>:
+  34:	06f00693          	li	a3,111
+  38:	0f001503          	lh	a0,240(zero) # f0 <begin_signature>
+  3c:	0f201583          	lh	a1,242(zero) # f2 <begin_signature+0x2>
+  40:	0ea01a23          	sh	a0,244(zero) # f4 <begin_signature+0x4>
+  44:	0eb01b23          	sh	a1,246(zero) # f6 <begin_signature+0x6>
+  48:	0000100f          	fence.i
+  4c:	0f400793          	li	a5,244
+  50:	00078367          	jalr	t1,a5
+
+00000054 <test_2>:
+  54:	00200193          	li	gp,2
+  58:	00000013          	nop
+  5c:	1bc00393          	li	t2,444
+  60:	02769e63          	bne	a3,t2,9c <fail>
+  64:	06400713          	li	a4,100
+  68:	fff70713          	addi	a4,a4,-1
+  6c:	fe071ee3          	bnez	a4,68 <test_2+0x14>
+  70:	0ea01e23          	sh	a0,252(zero) # fc <begin_signature+0xc>
+  74:	0eb01f23          	sh	a1,254(zero) # fe <begin_signature+0xe>
+  78:	0000100f          	fence.i
+  7c:	00000013          	nop
+  80:	0fc00793          	li	a5,252
+  84:	00078367          	jalr	t1,a5
+
+00000088 <test_3>:
+  88:	00300193          	li	gp,3
+  8c:	00000013          	nop
+  90:	30900393          	li	t2,777
+  94:	00769463          	bne	a3,t2,9c <fail>
+  98:	02301063          	bne	zero,gp,b8 <pass>
+
+0000009c <fail>:
+  9c:	0ff0000f          	fence
+  a0:	00119513          	slli	a0,gp,0x1
+  a4:	00156513          	ori	a0,a0,1
+  a8:	100002b7          	lui	t0,0x10000
+  ac:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+  b0:	00a2a023          	sw	a0,0(t0)
+  b4:	0000006f          	j	b4 <fail+0x18>
+
+000000b8 <pass>:
+  b8:	0ff0000f          	fence
+  bc:	00100513          	li	a0,1
+  c0:	100002b7          	lui	t0,0x10000
+  c4:	00428293          	addi	t0,t0,4 # 10000004 <__stack_top+0xfffc004>
+  c8:	00a2a023          	sw	a0,0(t0)
+  cc:	0000006f          	j	cc <pass+0x14>
+  d0:	c0001073          	unimp
+	...
