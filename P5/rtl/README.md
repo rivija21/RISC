@@ -1,4 +1,4 @@
-5 stage pipelined computer.
+5 stage pipelined computer. (hardwired control only in this initial revision)
 
 
 
