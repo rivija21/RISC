@@ -17,8 +17,9 @@
 // INIT_FILE is the program loaded into RAM at configuration time
 // ($readmemh).  The path is relative to the Quartus project directory.
 // =============================================================================
+
 module fpga_top #(
-  parameter int CORE        = 2,
+  parameter int CORE  = 1,
   parameter int CTRL_ROM    = 1,
   parameter int RAM_BYTES   = 4096,
   parameter int MEM_LATENCY = 4,
