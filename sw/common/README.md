@@ -4,3 +4,7 @@
 
 
 
+`crt0.S` — reset/startup assembly
+
+`link.ld` — linker script
+
