@@ -68,18 +68,18 @@ package rv_pkg;
     asel_e   a_sel;    // ALU input A source
     bsel_e   b_sel;  // ALU input B source
     alu_op_e alu_op;  // ALU operation
-    imm_e    imm_type; // immediate format
-    logic    mem_read; // data memory load
-    logic    mem_write; // data memory store
-    wb_e     wb_sel  // write-back data source
-    logic    branch; // conditional branch
-    logic    jal;   // jump and link
-    logic    jalr;  // jump and link register
-    logic    csr;   // CSR read/modify/write
-    logic    ecall; //environment call 
-    logic    ebreak; //environment breakpoint
-    logic    mret;  //machine return
-    logic    muldiv;     // RV32M multiply/divide op
+    imm_e   imm_type; // immediate format
+    logic  mem_read; // data memory load
+    logic   mem_write; // data memory store
+    wb_e   wb_sel;  // write-back data source
+    logic  branch; // conditional branch
+    logic  jal;   // jump and link
+    logic  jalr;  // jump and link register
+    logic  csr;   // CSR read/modify/write
+    logic  ecall; //environment call 
+    logic  ebreak; //environment breakpoint
+    logic  mret;  //machine return
+    logic  muldiv;     // RV32M multiply/divide op
   } ctrl_t;
 
   localparam int CTRL_W = $bits(ctrl_t);
