@@ -114,7 +114,7 @@ package rv_pkg;
   localparam logic [11:0] CSR_MCYCLEH  = 12'hB80;
   localparam logic [11:0] CSR_MINSTRETH = 12'hB82;
   
-  localparam logic [11:0] CSR_CYCLE  = 12'hC00;   // user-visible read-only mirrors
+  localparam logic [11:0] CSR_CYCLE  = 12'hC00; // user-visible read-only mirrors
   localparam logic [11:0] CSR_TIME  = 12'hC01;
   localparam logic [11:0] CSR_INSTRET = 12'hC02;
 
@@ -141,9 +141,9 @@ package rv_pkg;
   // SoC address map shared across single-cycle, multi-cycle, and pipelined variants:
   //   0x0000_0000 .. RAM_BYTES-1 : main RAM (lowest 16 MiB window)
   //   0x0200_4000 / 0x0200_BFF8  : CLINT-style mtimecmp / mtime (64-bit, lo then hi)
-  //   0x1000_0000                : sim console TX (write a byte)
-  //   0x1000_0004                : sim exit trigger (write exit code)
-  //   0x1000_0008                : 32-bit GPIO output (drives LEDs on FPGA)
+  //   0x1000_0000 : sim console TX (write a byte)
+  //   0x1000_0004 : sim exit trigger (write exit code)
+  //   0x1000_0008 : 32-bit GPIO output (drives LEDs on FPGA)
   //   0x1000_0010 .. 0x1000_0020 : read-only cache perf counters
   localparam logic [31:0] MMIO_MTIMECMP = 32'h0200_4000;
   localparam logic [31:0] MMIO_MTIME = 32'h0200_BFF8;
@@ -170,13 +170,13 @@ package rv_pkg;
     is_op = (ir[6:0] == OPC_OP);
     b30   = ir[30];
     case (f3)
-      3'b000:  if (is_op && b30) return ALU_SUB; else return ALU_ADD;
-      3'b001:  return ALU_SLL;
-      3'b010:  return ALU_SLT;
-      3'b011:  return ALU_SLTU;
-      3'b100:  return ALU_XOR;
-      3'b101:  if (b30) return ALU_SRA; else return ALU_SRL;
-      3'b110:  return ALU_OR;
+      3'b000: if (is_op && b30) return ALU_SUB; else return ALU_ADD;
+      3'b001: return ALU_SLL;
+      3'b010: return ALU_SLT;
+      3'b011: return ALU_SLTU;
+      3'b100: return ALU_XOR;
+      3'b101: if (b30) return ALU_SRA; else return ALU_SRL;
+      3'b110: return ALU_OR;
       default: return ALU_AND;
     endcase
   endfunction
@@ -185,8 +185,8 @@ package rv_pkg;
   function automatic logic lsu_misaligned(input logic [1:0] off,
                                           input logic [2:0] f3);
     case (f3[1:0])
-      2'b00:   return 1'b0;           // byte accesses never misalign
-      2'b01:   return off[0];         // halfword must be 2-byte aligned
+      2'b00: return 1'b0; // byte accesses never misalign
+      2'b01: return off[0];    // halfword must be 2-byte aligned
       default: return (off != 2'b00); // word must be 4-byte aligned
     endcase
   endfunction
@@ -211,16 +211,16 @@ package rv_pkg;
   function automatic logic [31:0] lsu_load(input logic [31:0] word,
                                            input logic [1:0]  off,
                                            input logic [2:0]  f3);
-    logic [7:0]  b;
+    logic [7:0] b;
     logic [15:0] h;
-    b = word[8*off +: 8];
+    b = word[8*off +: 8]; //indexed part-select
     h = off[1] ? word[31:16] : word[15:0];
     case (f3)
-      3'b000:  return {{24{b[7]}},  b};   // LB
-      3'b001:  return {{16{h[15]}}, h};   // LH
-      3'b100:  return {24'b0, b};         // LBU
-      3'b101:  return {16'b0, h};         // LHU
-      default: return word;               // LW
+      3'b000:  return {{24{b[7]}}, b};  // LB
+      3'b001:  return {{16{h[15]}}, h};  // LH
+      3'b100:  return {24'b0, b};  // LBU
+      3'b101:  return {16'b0, h};  // LHU
+      default: return word; // LW
     endcase
   endfunction
 
