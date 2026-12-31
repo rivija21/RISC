@@ -1,0 +1,2 @@
+This directory contains the ZiCsr super scalar processor with 64 RAT \& 32 physical registers. This was not in my list when I started implementing the original system. Somehow I came across the MicroBlaze processor by AMD and while reading through some papers I got this idea of an Out of Order (OOO) execution pipeline. OOO pipeline which, I never learnt in the EN2031 module, was very pedagogical, and in the future during my leisure times I will be optimizing this system furthermore. 
+
